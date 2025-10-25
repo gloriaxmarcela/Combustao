@@ -1,0 +1,884 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Gestor de Projeto — Combustão I (A320neo)</title>
+  <style>
+    :root{
+        --bg-color:#0D1117;
+        --card-bg:rgba(16, 23, 39, 0.7);
+        --border-color:rgba(255, 255, 255, 0.1);
+        --accent-color:#22d3ee;
+        --accent-glow:rgba(34, 211, 238, 0.3);
+        --text-bright:#e6eef8;
+        --text-muted:#94a3b8;
+        --text-dark:#0D1117;
+        --dot-planned: #f59e0b;
+        --dot-active: #10b981;
+        --dot-done: #64748b;
+    }
+    *{box-sizing:border-box;font-family:Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial}
+    
+    @keyframes aurora {
+        0% { background-position: 0% 50%; }
+        50% { background-position: 100% 50%; }
+        100% { background-position: 0% 50%; }
+    }
+    body{
+        margin:0;
+        background-color: var(--bg-color);
+        background-image: radial-gradient(at 20% 20%, hsla(212,60%,30%,.3) 0px, transparent 50%),
+                          radial-gradient(at 80% 20%, hsla(187,70%,40%,.3) 0px, transparent 50%),
+                          radial-gradient(at 20% 80%, hsla(240,60%,30%,.3) 0px, transparent 50%),
+                          radial-gradient(at 80% 80%, hsla(187,70%,30%,.3) 0px, transparent 50%);
+        background-size: 200% 200%;
+        animation: aurora 15s ease infinite;
+        color:var(--text-bright);
+        padding:24px;
+    }
+    .wrap{max-width:1300px;margin:0 auto}
+    
+    /* --- Cabeçalho de Contexto --- */
+    .header-context {
+        background: var(--card-bg);
+        backdrop-filter: blur(12px);
+        border-radius: 12px;
+        padding: 24px;
+        margin-bottom: 20px;
+        border: 1px solid var(--border-color);
+        box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+    }
+    .header-context h1 {
+        margin: 0; font-size: 22px; color: var(--accent-color);
+        font-weight: 700;
+    }
+    .header-context .subtitle {
+        font-size: 14px; color: var(--text-muted); margin-top: 4px;
+    }
+    .context-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+        gap: 16px;
+        margin-top: 20px;
+        border-top: 1px solid var(--border-color);
+        padding-top: 20px;
+    }
+    .context-grid dl { margin: 0; }
+    .context-grid dt {
+        font-size: 11px; color: var(--text-muted); text-transform: uppercase;
+        font-weight: 600; margin-bottom: 4px;
+    }
+    .context-grid dd {
+        font-size: 13px; margin-left: 0; font-weight: 500;
+        margin-bottom: 12px;
+    }
+    .context-grid dd.objective {
+        font-size: 13px; font-style: italic; color: var(--text-muted);
+        line-height: 1.5; border-left: 3px solid var(--accent-color); padding-left: 10px;
+    }
+
+    /* --- Layout Principal --- */
+    .board{display:grid;grid-template-columns:1fr;gap:20px}
+    @media(min-width:1000px){.board{grid-template-columns:1fr 340px}}
+    
+    .timeline{border-radius:12px;} /* removido bg para blocos terem o seu */
+    .side{
+        background: var(--card-bg);
+        backdrop-filter: blur(12px);
+        border: 1px solid var(--border-color);
+        padding:20px;
+        border-radius:12px; 
+        align-self: start;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+    }
+
+    /* --- Bloco de Etapa --- */
+    .etapa-block{
+        background: var(--card-bg);
+        backdrop-filter: blur(12px);
+        border: 1px solid var(--border-color);
+        padding:16px;border-radius:10px;
+        margin-bottom:16px;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+    }
+    .etapa-block h3{
+        margin:0;font-size:16px; color: var(--accent-color); font-weight: 600;
+        /* CORREÇÃO: Alinhar título com a bolinha */
+        display:flex; align-items:center; gap: 10px;
+    }
+    .etapa-meta{
+        font-size:12px;color:var(--text-muted);margin-top:6px;
+        /* CORREÇÃO: Indentar meta para alinhar com título */
+        padding-left: 20px;
+    }
+    .etapa-controls {
+        margin-top:12px;display:flex;gap:8px;align-items:center;
+        padding-bottom: 12px; border-bottom: 1px solid var(--border-color);
+    }
+    label.small{font-size:12px;color:var(--text-muted)}
+    
+    /* --- Inputs e Botões --- */
+    input[type=text],input[type=date],select,textarea{
+        width:100%;padding:10px;border-radius:8px;
+        border: 1px solid var(--border-color);
+        background:rgba(0,0,0,0.3);color:inherit; font-size: 13px;
+        transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    input[type=text]:focus,input[type=date]:focus,select:focus,textarea:focus {
+        outline: none;
+        border-color: var(--accent-color);
+        box-shadow: 0 0 10px var(--accent-glow);
+    }
+    
+    button{
+        background:var(--accent-color);border:none;padding:10px 14px;
+        border-radius:8px;color:var(--text-dark);cursor:pointer;font-weight:700; 
+        font-size: 13px; transition: all 0.2s;
+    }
+    button:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 4px 15px var(--accent-glow);
+    }
+    button.ghost{
+        background:transparent;border:1px solid var(--border-color);
+        color:var(--text-muted);font-weight:500;
+    }
+    button.ghost:hover {
+        background: var(--border-color);
+        color: var(--text-bright);
+        box-shadow: none;
+        transform: none;
+    }
+    button.btn-add-task {
+        background: transparent; color: var(--accent-color);
+        font-weight: 500; font-size: 12px; padding: 6px 10px;
+        border: 1px dashed var(--border-color); margin-top: 10px;
+    }
+    button.btn-add-task:hover {
+        background: rgba(34, 211, 238, 0.1);
+        border-color: var(--accent-color);
+        box-shadow: none;
+        transform: none;
+    }
+
+    /* --- Barra Lateral --- */
+    .sidebar-block { margin-bottom: 24px; }
+    .sidebar-block h4 { 
+        margin: 0 0 10px 0; font-size: 14px; color: var(--accent-color); 
+        border-bottom: 1px solid var(--border-color); padding-bottom: 6px;
+        font-weight: 600;
+    }
+    .sidebar-block a { 
+        display: block; color: var(--text-muted); text-decoration: none; 
+        background: rgba(255,255,255,0.03); 
+        padding: 10px; border-radius: 6px; margin-bottom: 6px; font-size: 13px;
+        transition: all 0.2s;
+    }
+    .sidebar-block a:hover { 
+        background: rgba(255,255,255,0.1); 
+        color: var(--text-bright);
+        padding-left: 15px;
+    }
+    .sidebar-block label { font-size: 13px; display: block; margin-bottom: 6px; }
+    .sidebar-block input { margin-bottom: 6px; }
+
+    /* --- Legenda --- */
+    .legend-block {
+        display: flex; gap: 12px;
+    }
+    .legend-item {
+        display: flex; align-items: center; gap: 6px;
+        font-size: 12px; color: var(--text-muted);
+    }
+    .dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+    .dot.planned { background: var(--dot-planned); }
+    .dot.active { background: var(--dot-active); }
+    .dot.done { background: var(--dot-done); }
+
+    /* --- Estrutura das Atividades --- */
+    .task-table-container { margin-top: 16px; }
+    .task-table { width: 100%; border-collapse: collapse; }
+    .task-table th, .task-table td { 
+        padding: 10px 8px; border-bottom: 1px solid var(--border-color);
+        text-align: left; font-size: 13px; vertical-align: top; 
+    }
+    .task-table th { font-size: 11px; color: var(--text-muted); text-transform: uppercase; padding-top: 0;}
+    .task-table tr.task-row:hover {
+        background: rgba(255,255,255,0.03);
+    }
+    .task-toggle { 
+        cursor: pointer; user-select: none; display: inline-block; 
+        width: 20px; font-family: monospace; font-size: 12px;
+        color: var(--accent-color); transition: transform 0.2s;
+    }
+    .task-toggle.expanded { transform: rotate(90deg); }
+    
+    .task-table select { width: 100%; font-size: 12px; padding: 6px; }
+    .task-details { 
+        background: rgba(0,0,0,0.3); padding: 12px; 
+        border-radius: 6px; margin-top: -4px;
+        border-left: 3px solid var(--accent-color);
+    }
+    .task-details.collapsed { display: none; }
+    .task-details h5 { margin: 0 0 8px 0; color: var(--text-muted); font-size: 13px; font-weight: 600;}
+    .task-details ul { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.6; }
+    .task-details ul li { margin-bottom: 6px; }
+    .task-details p { margin: 0; font-size: 13px; }
+    
+    /* --- Comentários da Etapa --- */
+    .comments-container { margin-top: 16px; border-top: 1px solid var(--border-color); padding-top: 12px; }
+    .comments-container label { font-size: 13px; color: var(--text-muted); margin-bottom: 6px; display: block; }
+    .etapa-comments { width: 100%; min-height: 80px; font-size: 12px; }
+
+    /* --- Modal de Nova Atividade --- */
+    .modal-overlay {
+        display: none; /* Oculto por padrão */
+        position: fixed;
+        z-index: 100;
+        left: 0; top: 0;
+        width: 100%; height: 100%;
+        background: rgba(0,0,0,0.7);
+        backdrop-filter: blur(5px);
+        align-items: center;
+        justify-content: center;
+    }
+    .modal-content {
+        background: var(--card-bg);
+        border: 1px solid var(--border-color);
+        border-radius: 12px;
+        padding: 24px;
+        width: 90%;
+        max-width: 600px;
+        box-shadow: 0 8px 30px rgba(0,0,0,0.5);
+    }
+    .modal-content h2 {
+        margin: 0 0 16px 0;
+        color: var(--accent-color);
+        font-size: 18px;
+    }
+    .modal-content label {
+        font-size: 13px;
+        color: var(--text-muted);
+        margin-bottom: 6px;
+        display: block;
+    }
+    .modal-content input, .modal-content textarea {
+        margin-bottom: 16px;
+    }
+    .modal-content textarea {
+        min-height: 120px;
+        font-family: monospace;
+    }
+    .modal-controls {
+        display: flex;
+        gap: 10px;
+        justify-content: flex-end;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    
+    <header class="header-context">
+        <h1>Projeto: Fundamentos de ignição em motores a ar aspirados e motores-foguete</h1>
+        <p class="subtitle">Universidade Federal do ABC (UFABC) · Engenharia Aeroespacial</p>
+
+        <div class="context-grid">
+            <div>
+                <dl>
+                    <dt>Disciplina</dt>
+                    <dd>COMBUSTÃO I (ESTS015-17)</dd>
+                    <dt>Departamento</dt>
+                    <dd>Centro de Engenharia, Modelagem e Ciências Sociais Aplicadas (CECS)</dd>
+                    <dt>Professor</dt>
+                    <dd>Prof. Dr. FABIO ANTONIO DA SILVA MOTA</dd>
+                </dl>
+            </div>
+            <div>
+                <dl>
+                    <dt>Objeto de Estudo</dt>
+                    <dd>Motores a turbina a gás (Aeronave: A320neo / Motor: PW1100G-JM)</dd>
+                    <dt>Propelentes</dt>
+                    <dd>Fu/Ox: Querosene (Jet A-1) / Ar</dd>
+                </dl>
+            </div>
+            <div>
+                <dl>
+                    <dt>Objetivo do Projeto</dt>
+                    <dd class="objective">
+                        Apresentar os fundamentos do processo de ignição, abrangendo desde a atomização/gaseificação até os mecanismos da cinética de ignição em fase gasosa. 
+                        Usar o programa CEA para estimar as frações dos gases de emissão (CO2 e NOx) e temperatura adiabática de chama.
+                    </dd>
+                </dl>
+            </div>
+        </div>
+    </header>
+
+    <div class="board">
+      
+      <div class="timeline" id="timeline">
+        </div>
+
+      <aside class="side">
+        
+        <div class="sidebar-block">
+          <h4>Membros do Grupo</h4>
+          <label for="m1">Membro 1</label>
+          <input id="m1" type="text" value="FERNANDA DE MELO SINISCALCHI">
+          <label for="m2">Membro 2</label>
+          <input id="m2" type="text" value="GLÓRIA MARCELA DE BARROS MORAES">
+          <label for="m3">Membro 3</label>
+          <input id="m3" type="text" value="LUCAS YUDI MAEDA RODRIGUES">
+        </div>
+
+        <div class="sidebar-block">
+            <h4>Legenda de Status</h4>
+            <div class="legend-block">
+                <div class="legend-item"><span class="dot planned"></span> Planejado</div>
+                <div class="legend-item"><span class="dot active"></span> Ativo</div>
+                <div class="legend-item"><span class="dot done"></span> Concluído</div>
+            </div>
+        </div>
+
+        <div class="sidebar-block">
+            <h4>Recursos do Grupo</h4>
+            <a href="#" id="link-overleaf" target="_blank">Documento (Overleaf)</a>
+            <a href="#" id="link-planilha" target="_blank">Planilha de Parâmetros (Sheets)</a>
+            <a href="#" id="link-drive" target="_blank">Repositório (Drive)</a>
+            <a href="#" id="link-apresentacao" target="_blank">Apresentação (Slides)</a>
+        </div>
+        
+        <div class="sidebar-block">
+            <h4>Marcos de Entrega</h4>
+            <p class="small-muted">Apresentações: <span id="apres1">28/11/2025</span> e <span id="apres2">02/12/2025</span><br>Relatório Final: <span id="relatorio">03/12/2025</span></p>
+        </div>
+
+        <div class="sidebar-block">
+            <h4>Controles</h4>
+            <div class="controls">
+                <button id="save">Salvar local</button>
+                <button class="ghost" id="reset">Reset</button>
+            </div>
+            <div style="margin-top: 10px;">
+                <button id="print" class="ghost" style="width: 100%; padding: 10px;">Exportar / Imprimir</button>
+            </div>
+        </div>
+        
+      </aside>
+    </div>
+  </div>
+  
+  <div id="add-task-modal" class="modal-overlay">
+      <div class="modal-content">
+          <h2 id="modal-title">Adicionar Nova Atividade</h2>
+          
+          <label for="new-task-title">Título da Atividade</label>
+          <input type="text" id="new-task-title" placeholder="Ex: Redigir Seção 5.4: Sugestões Futuras">
+          
+          <label for="new-task-desc">Descrição Breve</label>
+          <input type="text" id="new-task-desc" placeholder="Ex: Discutir impacto de combustíveis SAF.">
+          
+          <label for="new-task-details">Detalhes (Subtópicos, Conteúdo Chave)</label>
+          <textarea id="new-task-details"></textarea>
+          
+          <div class="modal-controls">
+              <button id="cancel-new-task" class="ghost">Cancelar</button>
+              <button id="save-new-task">Salvar Atividade</button>
+          </div>
+      </div>
+  </div>
+
+<script>
+// === Dados iniciais (Plano de Ação Detalhado v5.1) ===
+// (m1, m2, m3) serão substituídos pelos valores nos campos de input
+const data = {
+  milestones: [
+    {
+      id:0, title:'Etapa 0 — Definição do Escopo', start:'2025-10-27', end:'2025-10-31', status:'active', comments: 'Links para Overleaf, Planilha, etc., devem ser adicionados na barra lateral.',
+      tasks: [
+        { id: 't-0.1', title: 'Criar Template do Relatório (LaTeX)', owner: 'm2', desc: 'Estruturar o main.tex no Overleaf com as seções principais.', status: 'active',
+          details: `<h5>Objetivo:</h5>
+                    <p>Definir o esqueleto do documento final no Overleaf.</p>
+                    <ul>
+                        <li>Criar arquivos .tex separados para cada seção (Intro, Teoria, Metodologia, etc.).</li>
+                        <li>Configurar pacote de bibliografia (BibTeX) e ABNT (se necessário).</li>
+                        <li>Compartilhar o link do projeto com o grupo.</li>
+                    </ul>`
+        },
+        { id: 't-0.2', title: 'Iniciar Planilha de Parâmetros', owner: 'm1', desc: 'Criar a planilha no Google Sheets para centralizar os dados.', status: 'planned',
+          details: `<h5>Objetivo:</h5>
+                    <p>Centralizar todos os dados numéricos do projeto para consistência.</p>
+                    <ul>
+                        <li><b>Aba 1: Parâmetros do Motor:</b> OPR, P3, T3, AFR (nominal).</li>
+                        <li><b>Aba 2: Propriedades Combustível:</b> Fórmula (C12H23), Entalpia de Formação.</li>
+                        <li><b>Aba 3: Resultados CEA:</b> Colunas para 'phi', 'T_ad', '[NOx]', '[CO2]'.</li>
+                    </ul>`
+        },
+        { id: 't-0.3', title: 'Revisar Estrutura/Sumário do Relatório', owner: 'm3', desc: 'Analisar e validar a divisão de capítulos e subseções.', status: 'planned',
+          details: `<h5>Objetivo:</h5>
+                    <p>Definir o "esqueleto" final do relatório para guiar a escrita.</p>
+                    <ul>
+                        <li>Analisar a lógica das seções (Etapas 1-5).</li>
+                        <li>Propor ajustes no sumário (ex: mover subseção, criar nova).</li>
+                        <li>Validar com o grupo antes de iniciar a redação da Etapa 1.</li>
+                    </ul>`
+        }
+      ]
+    },
+    {
+      id:1, title:'Etapa 1 — Fundamentação Teórica (Relatório)', start:'2025-11-01', end:'2025-11-14', status:'planned', comments: 'Base físico-química para a análise. Focar em conectar a teoria com o motor PW1100G-JM.',
+      tasks: [
+        { id: 't-1.1', title: 'Redigir Seção 1.1: Revisão dos motores a turbina a gás', owner: '', desc: 'Classificação, funcionamento e foco no motor do A320neo.', status: 'planned',
+          details: `<h5>Conteúdo Chave:</h5>
+                    <ul>
+                        <li>Classificação (turbojato, turbofan, turboprop, turboeixo).</li>
+                        <li>Funcionamento geral (Ciclo Brayton): compressão → combustão → expansão → exaustão.</li>
+                        <li>Identificar o ponto de ignição (partida) vs. combustão contínua (estacionário).</li>
+                        <li>Especificar o tipo de câmara do PW1100G-JM (anular, alta eficiência).</li>
+                    </ul>`
+        },
+        { id: 't-1.2', title: 'Redigir Seção 1.2: Fundamentos de ignição e combustão', owner: '', desc: 'Atomização, cinética e T_ad.', status: 'planned',
+          details: `<h5>Conteúdo Chave (Foco do PDF):</h5>
+                    <ul>
+                        <li><b>Pré-ignição:</b> Atomização/vaporização do combustível (Nº de Weber/Reynolds da gota).</li>
+                        <li><b>Mistura:</b> Conceito de razão de equivalência (φ) e regimes (pobre/estequiom./rico).</li>
+                        <li><b>Cinética:</b> Reações em cadeia (H, O, OH), tempo de indução, energia mínima de ignição.</li>
+                        <li><b>T_ad:</b> Derivação (1ª Lei), dependência de φ, relação T_ad → NOx.</li>
+                    </ul>`
+        },
+        { id: 't-1.3', title: 'Redigir Seção 1.3: Aplicação aos combustíveis aeronáuticos', owner: '', desc: 'Propriedades do Jet A-1 e alternativas.', status: 'planned',
+          details: `<h5>Conteúdo Chave:</h5>
+                    <ul>
+                        <li>Composição aproximada do Jet A-1 (ex: C₁₂H₂₆ ou C₁₂H₂₃ como modelo).</li>
+                        <li>Propriedades: volatilidade, ponto de fulgor, energia de ativação.</li>
+                        <li>Efeitos de substituições (biocombustíveis, sintéticos).</li>
+                    </ul>`
+        },
+        { id: 't-1.4', title: 'Redigir Seção 1.4: Comparação breve (pistão, foguete)', owner: '', desc: 'Situar o motor a turbina frente aos outros tipos.', status: 'planned',
+          details: `<h5>Conteúdo Chave (1-2 parágrafos):</h5>
+                    <ul>
+                        <li>Natureza contínua da combustão (vs. pistão).</li>
+                        <li>Uso de oxidante atmosférico (vs. foguete).</li>
+                    </ul>`
+        }
+      ]
+    },
+    {
+      id:2, title:'Etapa 2 — Caracterização e Metodologia (Relatório)', start:'2025-11-15', end:'2025-11-21', status:'planned', comments: 'Links Úteis:\n- NASA CEA: https://cearun.grc.nasa.gov/',
+      tasks: [
+        { id: 't-2.1', title: 'Levantar Dados (Motor)', owner: '', desc: 'Coletar e tabular dados de entrada (P3, T3, OPR) do PW1100G-JM.', status: 'planned',
+          details: `<h5>Objetivo:</h5>
+                    <p>Alimentar a Planilha de Parâmetros com dados reais ou de literatura.</p>
+                    <ul>
+                        <li>Diagrama esquemático da turbina e câmara.</li>
+                        <li>Parâmetros termodinâmicos (OPR, P3, T3).</li>
+                        <li>Razão combustível/ar nominal (AFR).</li>
+                    </ul>`
+        },
+        { id: 't-2.2', title: 'Redigir Seção 2.1: Metodologia (Descrição do Problema)', owner: '', desc: 'Descrever o problema de equilíbrio e o modelo CEA.', status: 'planned',
+          details: `<h5>Conteúdo Chave:</h5>
+                    <ul>
+                        <li>Justificativa do uso do CEA (cálculo de equilíbrio químico adiabático).</li>
+                        <li>Definição do problema: Processo a $P$ e $h$ constantes.</li>
+                        <li>Limitações do modelo (equilíbrio, sem cinética, mistura perfeita, adiabático).</li>
+                    </ul>`
+        }
+      ]
+    },
+    {
+      id:3, title:'Etapa 3 — Modelagem e Execução (CEA)', start:'2025-11-22', end:'2025-11-26', status:'planned', comments: '',
+      tasks: [
+        { id: 't-3.1', title: 'Redigir Seção 2.2: Metodologia (Setup CEA)', owner: '', desc: 'Detalhar os inputs (reagentes, condições) usados no CEA.', status: 'planned',
+          details: `<h5>Conteúdo Chave:</h5>
+                    <ul>
+                        <li>Reagentes: Oxidante (Ar) e Combustível (Jet A-1, C₁₂H₂₃).</li>
+                        <li>Condições de entrada (T_in, P_in) baseadas na Etapa 2.1.</li>
+                        <li>Descrição da varredura de $\phi$ (ex: 0.6 a 1.5).</li>
+                    </ul>`
+        },
+        { id: 't-3.2', title: 'Executar Simulações (Varredura de phi)', owner: '', desc: 'Rodar o CEA e popular a planilha de resultados.', status: 'planned',
+          details: `<h5>Entregável:</h5>
+                    <p>Planilha de Parâmetros (Aba 3) preenchida com os outputs do CEA.</p>
+                    <ul>
+                        <li>Outputs: T_ad, [CO2], [NOx].</li>
+                    </ul>`
+        },
+        { id: 't-3.3', title: 'Gerar Gráficos e Tabelas (Relatório)', owner: '', desc: 'Criar os gráficos T_ad vs $\phi$, NOx vs $\phi$, CO2 vs $\phi$.', status: 'planned',
+          details: `<h5>Objetivo:</h5>
+                    <p>Criar os elementos visuais para a Seção 3 (Resultados) do relatório.</p>
+                    <ul>
+                        <li>Usar os dados da planilha para garantir consistência.</li>
+                    </ul>`
+        }
+      ]
+    },
+    {
+      id:4, title:'Etapa 4 — Análise Crítica dos Resultados (Relatório)', start:'2025-11-27', end:'2025-11-30', status:'planned', comments: 'Etapa de análise conjunta, conforme exigência do projeto. Foco nas "explicações físicas".',
+      tasks: [
+        { id: 't-4.1', title: 'Redigir Seção 4.1: Análise (phi vs T_ad)', owner: 'TODOS', desc: 'Interpretar o comportamento da T_ad com a razão de equivalência.', status: 'planned',
+          details: `<h5>Pontos-chave (Análise Crítica):</h5>
+                    <ul>
+                        <li>Explicar por que T_ad é máxima próximo de $\phi=1$.</li>
+                        <li>Discutir o efeito da dissociação em altas temperaturas.</li>
+                    </ul>`
+        },
+        { id: 't-4.2', title: 'Redigir Seção 4.2: Análise (Emissões NOx e CO2)', owner: 'TODOS', desc: 'Analisar as curvas de poluentes e conectar com a T_ad.', status: 'planned',
+          details: `<h5>Pontos-chave (Análise Crítica):</h5>
+                    <ul>
+                        <li>Mostrar a forte correlação entre [NOx] e T_ad (Mecanismo de Zeldovich).</li>
+                        <li>Analisar o comportamento de [CO2] (completabilidade da combustão).</li>
+                    </ul>`
+        },
+        { id: 't-4.3', title: 'Redigir Seção 4.3: Análise (Comparação e Limitações)', owner: 'TODOS', desc: 'Comparar com literatura e discutir limitações do modelo.', status: 'planned',
+          details: `<h5>Pontos-chave (Análise Crítica):</h5>
+                    <ul>
+                        <li>Comparar valores de T_ad e emissões com dados de motores reais (literatura).</li>
+                        <li>Criticar as suposições do CEA (adiabaticidade, mistura perfeita, sem cinética) e como elas afetam o resultado real.</li>
+                    </ul>`
+        }
+      ]
+    },
+    {
+      id:5, title:'Etapa 5 — Conclusões e Entregáveis Finais', start:'2025-12-01', end:'2025-12-03', status:'planned', comments: 'Deadlines: Apresentação (28/11 ou 02/12), Relatório (03/12).',
+      tasks: [
+        { id: 't-5.1', title: 'Redigir Conclusão (Relatório)', owner: '', desc: 'Sintetizar trade-offs, limitações e sugestões futuras.', status: 'planned',
+          details: `<h5>Conteúdo Chave:</h5>
+                    <ul>
+                        <li>Síntese das observações (faixa de operação ideal).</li>
+                        <li>Trade-off entre eficiência (T_ad) e emissões (NOx).</li>
+                        <li>Sugestões (combustíveis alternativos, etc.).</li>
+                    </ul>`
+        },
+        { id: 't-5.2', title: 'Montar Apresentação (Slides)', owner: '', desc: 'Criar os slides focando nos Resultados e Análise (Etapas 3 e 4).', status: 'planned',
+          details: `<h5>Estrutura Sugerida:</h5>
+                    <p>Focar na "análise crítica". Todos devem contribuir.</p>
+                    <ul>
+                        <li>Intro (Motor) > Metodologia (CEA) > Resultados (Gráficos) > Análise Crítica (O porquê) > Conclusão.</li>
+                    </ul>`
+        },
+        { id: 't-5.3', title: 'Revisar Referências e Formatação (ABNT)', owner: '', desc: 'Revisão final de bibliografia, normas e formatação do PDF.', status: 'planned',
+          details: `<h5>Checklist Final:</h5>
+                    <ul>
+                        <li>Todas as referências citadas estão no .bib?</li>
+                        <li>Formatação de figuras e tabelas está correta?</li>
+                        <li>Revisão ortográfica e de consistência.</li>
+                    </ul>`
+        }
+      ]
+    }
+  ],
+  presentation1:'2025-11-28',
+  presentation2:'2025-12-02',
+  report:'2025-12-03'
+}
+
+// === Funções ===
+function fmt(d){const dt=new Date(d+'T12:00:00');return dt.toLocaleDateString('pt-BR')}
+
+// Pega os nomes dos membros dos inputs
+function getMemberNames() {
+    return [
+        document.getElementById('m1').value || 'Membro 1',
+        document.getElementById('m2').value || 'Membro 2',
+        document.getElementById('m3').value || 'Membro 3'
+    ];
+}
+
+// Cria o HTML do <select> de responsáveis
+function buildOwnerSelect(taskId, selectedOwner) {
+    const names = getMemberNames();
+    let options = '<option value="">---</option>'; // Opção em branco
+    options += names.map((name, index) => {
+        const value = `m${index + 1}`;
+        return `<option value="${value}" ${selectedOwner == value ? 'selected' : ''}>${name}</option>`;
+    }).join('');
+    options += `<option value="TODOS" ${selectedOwner == 'TODOS' ? 'selected' : ''}>TODOS</option>`;
+    
+    return `<select class="task-owner-select" data-task-id="${taskId}">${options}</select>`;
+}
+
+// Função de Renderização Principal (Atualizada)
+function render(){
+  document.getElementById('apres1').textContent = fmt(data.presentation1);
+  document.getElementById('apres2').textContent = fmt(data.presentation2);
+  document.getElementById('relatorio').textContent = fmt(data.report);
+  
+  // Garante que os nomes dos membros nos inputs sejam os salvos (ou os padrões)
+  document.getElementById('m1').value = localStorage.m1 || 'FERNANDA DE MELO SINISCALCHI';
+  document.getElementById('m2').value = localStorage.m2 || 'GLÓRIA MARCELA DE BARROS MORAES';
+  document.getElementById('m3').value = localStorage.m3 || 'LUCAS YUDI MAEDA RODRIGUES';
+  
+  const container = document.getElementById('timeline');
+  container.innerHTML = '';
+
+  data.milestones.forEach(ms =>{
+    const w = document.createElement('div'); w.className='etapa-block';
+    const dotClass = ms.status=='active'?'active': ms.status=='done'?'done':'planned';
+    
+    // --- Renderiza Atividades da Etapa ---
+    let tasksHTML = '';
+    if (ms.tasks && ms.tasks.length > 0) {
+        tasksHTML = '<div class="task-table-container">' +
+                    '<table class="task-table">' +
+                    '<thead><tr><th style="width: 45%;">Atividade (Entregável do Relatório)</th><th>Responsável</th><th>Descrição Breve</th><th style="width: 120px;">Status</th></tr></thead>' +
+                    '<tbody>';
+        
+        ms.tasks.forEach((task) => {
+            tasksHTML += `
+                <tr class="task-row">
+                    <td><span class="task-toggle" data-task-id="${task.id}">►</span> ${task.title}</td>
+                    <td>${buildOwnerSelect(task.id, task.owner)}</td>
+                    <td>${task.desc}</td>
+                    <td>
+                        <select class="task-status" data-task-id="${task.id}">
+                            <option value="planned" ${task.status=='planned'?'selected':''}>Planejado</option>
+                            <option value="active" ${task.status=='active'?'selected':''}>Ativo</option>
+                            <option value="done" ${task.status=='done'?'selected':''}>Concluído</option>
+                        </select>
+                    </td>
+                </tr>
+                <tr class="task-details-row">
+                    <td colspan="4">
+                        <div class="task-details collapsed" id="details-${task.id}">
+                            ${task.details}
+                        </div>
+                    </td>
+                </tr>
+            `;
+        });
+        
+        tasksHTML += '</tbody></table></div>';
+    }
+
+    // --- Renderiza Bloco da Etapa ---
+    // ***** CORREÇÃO APLICADA AQUI *****
+    w.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:start">
+        <div>
+          <h3>
+            <span class="dot ${dotClass}"></span>
+            <span>${ms.title}</span>
+          </h3>
+          <div class="etapa-meta">${fmt(ms.start)} → ${fmt(ms.end)}</div>
+        </div>
+      </div>
+      <div class="etapa-controls">
+        <label class="small">Início</label>
+        <input data-start="${ms.id}" type="date" value="${ms.start}">
+        <label class="small">Fim</label>
+        <input data-end="${ms.id}" type="date" value="${ms.end}">
+        <label class="small">Status</label>
+        <select data-status="${ms.id}" style="width:140px">
+          <option value="planned" ${ms.status=='planned'?'selected':''}>Planejado</option>
+          <option value="active" ${ms.status=='active'?'selected':''}>Ativo</option>
+          <option value="done" ${ms.status=='done'?'selected':''}>Concluído</option>
+        </select>
+      </div>
+      
+      ${tasksHTML}
+      
+      <button class="btn-add-task" data-etapa-id="${ms.id}">+ Nova Atividade</button>
+      
+      <div class="comments-container">
+          <label for="comments-${ms.id}">Comentários e Links da Etapa</label>
+          <textarea class="etapa-comments" id="comments-${ms.id}" data-etapa-id="${ms.id}">${ms.comments || ''}</textarea>
+      </div>
+    `;
+    container.appendChild(w);
+  });
+
+  // --- Anexa os Listeners (Atualizado) ---
+  attachListeners();
+}
+
+// Encontra uma tarefa em qualquer etapa pelo ID
+function findTaskById(taskId) {
+    for (const ms of data.milestones) {
+        if (!ms.tasks) continue;
+        const task = ms.tasks.find(t => t.id === taskId);
+        if (task) return {task: task, milestone: ms};
+    }
+    return null;
+}
+
+// Anexa todos os event listeners
+function attachListeners() {
+  // Datas das Etapas
+  document.querySelectorAll('input[type=date]').forEach(inp=>inp.onchange = e=>{
+    const id = e.target.getAttribute('data-start') || e.target.getAttribute('data-end');
+    const isStart = e.target.getAttribute('data-start')!==null;
+    const ms = data.milestones.find(m=>m.id==id);
+    if(isStart) ms.start=e.target.value; else ms.end=e.target.value;
+    localSaveDraft(); render();
+  });
+  
+  // Status das Etapas
+  document.querySelectorAll('select[data-status]').forEach(s=>s.onchange = e=>{
+    const id = e.target.getAttribute('data-status');
+    const ms = data.milestones.find(m=>m.id==id);
+    ms.status = e.target.value;
+    localSaveDraft(); 
+    render(); // Re-renderiza para atualizar a cor da bolinha
+  });
+  
+  // Nomes dos Membros (Salva e re-renderiza)
+  document.getElementById('m1').onchange = ()=>{localSaveDraft(); render()};
+  document.getElementById('m2').onchange = ()=>{localSaveDraft(); render()};
+  document.getElementById('m3').onchange = ()=>{localSaveDraft(); render()};
+
+  // Status das ATIVIDADES
+  document.querySelectorAll('select.task-status').forEach(s=>s.onchange = e=>{
+    const taskId = e.target.getAttribute('data-task-id');
+    const result = findTaskById(taskId);
+    if (result) {
+        result.task.status = e.target.value;
+        localSaveDraft();
+    }
+  });
+
+  // Responsável pela ATIVIDADE
+  document.querySelectorAll('select.task-owner-select').forEach(s=>s.onchange = e=>{
+    const taskId = e.target.getAttribute('data-task-id');
+    const result = findTaskById(taskId);
+    if (result) {
+        result.task.owner = e.target.value;
+        localSaveDraft();
+    }
+  });
+
+  // Expandir/Recolher Detalhes da ATIVIDADE
+  document.querySelectorAll('.task-toggle').forEach(toggle => {
+      toggle.onclick = e => {
+          const taskId = e.target.getAttribute('data-task-id');
+          const detailsDiv = document.getElementById(`details-${taskId}`);
+          const isCollapsed = detailsDiv.classList.toggle('collapsed');
+          e.target.textContent = isCollapsed ? '►' : '▼';
+          e.target.classList.toggle('expanded', !isCollapsed);
+      };
+  });
+
+  // Comentários da ETAPA
+  document.querySelectorAll('textarea.etapa-comments').forEach(area => {
+      area.onchange = e => {
+          const etapaId = e.target.getAttribute('data-etapa-id');
+          const ms = data.milestones.find(m => m.id == etapaId);
+          if (ms) {
+              ms.comments = e.target.value;
+              localSaveDraft();
+          }
+      };
+  });
+  
+  // --- Listeners do Modal (NOVOS) ---
+  const modal = document.getElementById('add-task-modal');
+  const modalDetailsText = document.getElementById('new-task-details');
+  const modalTitleInput = document.getElementById('new-task-title');
+  const modalDescInput = document.getElementById('new-task-desc');
+  const defaultDetailsTemplate = `<h5>Objetivo:</h5>
+<p>...</p>
+<ul>
+    <li>Subtópico 1</li>
+    <li>Subtópico 2</li>
+</ul>`;
+
+  // Botão Adicionar Atividade (Abre o Modal)
+  document.querySelectorAll('.btn-add-task').forEach(button => {
+      button.onclick = e => {
+          const etapaId = e.target.getAttribute('data-etapa-id');
+          const ms = data.milestones.find(m => m.id == etapaId);
+          
+          // Preenche o modal
+          modal.dataset.etapaId = etapaId; // Armazena o ID da etapa
+          document.getElementById('modal-title').textContent = `Adicionar Atividade à "${ms.title}"`;
+          modalTitleInput.value = '';
+          modalDescInput.value = '';
+          modalDetailsText.value = defaultDetailsTemplate; // Preenche com template
+          
+          modal.style.display = 'flex'; // Mostra o modal
+          modalTitleInput.focus();
+      };
+  });
+
+  // Botão Salvar (no Modal)
+  document.getElementById('save-new-task').onclick = () => {
+      const etapaId = modal.dataset.etapaId;
+      const ms = data.milestones.find(m => m.id == etapaId);
+      if (!ms) return;
+      
+      const newTitle = modalTitleInput.value;
+      if (!newTitle || newTitle.trim() === "") {
+          alert("O título da atividade não pode ficar em branco.");
+          return;
+      }
+      
+      const newTask = {
+          id: 't-' + Date.now(),
+          title: newTitle.trim(),
+          owner: '', // Em branco, como solicitado
+          desc: modalDescInput.value.trim() || '...',
+          status: 'planned',
+          details: modalDetailsText.value || '<p>Nenhum detalhe fornecido.</p>'
+      };
+      
+      if (!ms.tasks) ms.tasks = []; // Garante que o array exista
+      ms.tasks.push(newTask);
+      
+      localSaveDraft();
+      render(); // Re-renderiza tudo
+      
+      // Fecha o modal
+      modal.style.display = 'none';
+  };
+  
+  // Botão Cancelar (no Modal)
+  document.getElementById('cancel-new-task').onclick = () => {
+      modal.style.display = 'none';
+  };
+  // Fecha modal ao clicar fora
+  modal.onclick = (e) => {
+      if (e.target === modal) {
+          modal.style.display = 'none';
+      }
+  };
+}
+
+// Salva o estado atual no localStorage
+function localSaveDraft(){
+  localStorage.timeline = JSON.stringify(data);
+  localStorage.m1 = document.getElementById('m1').value;
+  localStorage.m2 = document.getElementById('m2').value;
+  localStorage.m3 = document.getElementById('m3').value;
+}
+
+// --- Inicialização ---
+// Tenta carregar do localStorage
+if(localStorage.timeline){
+    try{
+        const saved=JSON.parse(localStorage.timeline);
+        if(saved.milestones) {
+            // Garante que a estrutura de 'tasks' e 'comments' exista
+            saved.milestones.forEach((ms, index) => {
+                ms.comments = ms.comments || (data.milestones[index] ? data.milestones[index].comments : '');
+                ms.tasks = ms.tasks || (data.milestones[index] ? data.milestones[index].tasks : []);
+            });
+            data.milestones = saved.milestones;
+        }
+    }catch(e){console.warn('Falha ao carregar dados salvos.')}
+}
+if(localStorage.m1) data.m1 = localStorage.m1;
+if(localStorage.m2) data.m2 = localStorage.m2;
+if(localStorage.m3) data.m3 = localStorage.m3;
+
+
+// Renderiza o app
+render();
+
+// Controles
+document.getElementById('save').onclick = ()=>{localSaveDraft();alert('Salvo no navegador — localStorage.')}
+document.getElementById('reset').onclick = ()=>{if(confirm('Restaurar cronograma inicial? Todos os dados salvos serão perdidos.')){localStorage.clear();location.reload()}}
+document.getElementById('print').onclick = ()=>{window.print()}
+
+</script>
+</body>
+</html>
